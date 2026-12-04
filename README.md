@@ -38,8 +38,8 @@ curl -i http://127.0.0.1:5056/assets/1
 ```
 
 The GET returns HTTP 200 and the original decision, including after a restart.
-Follow [file inspection](inspection.py#L11), [decision storage](app.py#L51),
-and the [integration test for the renamed MOV and saved decision](probe_checks.py#L44).
+Follow [file inspection](inspection.py#L13), [decision storage](app.py#L51),
+and the [integration test for the renamed MOV and saved decision](probe_checks.py#L64).
 
 ### More examples
 
