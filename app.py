@@ -1,6 +1,5 @@
 import json
 import sqlite3
-import subprocess
 from contextlib import closing
 from ipaddress import ip_address
 from pathlib import Path, PurePosixPath
@@ -9,7 +8,12 @@ from tempfile import TemporaryDirectory
 from flask import Flask, jsonify, request, url_for
 
 from delivery_policy import evaluate_delivery_policy
-from inspection import UnsupportedVideo, inspect_video
+from inspection import (
+    InspectionTimedOut,
+    InspectionToolUnavailable,
+    UnsupportedVideo,
+    inspect_video,
+)
 
 MAX_REQUEST_BYTES = 25 * 1024 * 1024
 MAX_ASSET_ID = 2**63 - 1
@@ -121,11 +125,11 @@ def create_app(database="intake.sqlite3", probe=inspect_video):
             upload.save(path)
             try:
                 container, codec = probe(path)
-            except subprocess.TimeoutExpired:
+            except InspectionTimedOut:
                 return jsonify(error="Video inspection timed out."), 504
-            except OSError:
+            except InspectionToolUnavailable:
                 return jsonify(error="The video inspection tool is unavailable."), 503
-            except (subprocess.CalledProcessError, UnsupportedVideo):
+            except UnsupportedVideo:
                 return jsonify(
                     error="Upload a readable MP4 or MOV with one video stream."
                 ), 422

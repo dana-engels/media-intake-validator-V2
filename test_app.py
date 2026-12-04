@@ -1,5 +1,4 @@
 import sqlite3
-import subprocess
 import tempfile
 import unittest
 from contextlib import closing
@@ -7,6 +6,11 @@ from io import BytesIO
 from pathlib import Path
 
 from app import create_app
+from inspection import (
+    InspectionTimedOut,
+    InspectionToolUnavailable,
+    UnsupportedVideo,
+)
 
 
 class IntakeTests(unittest.TestCase):
@@ -86,10 +90,18 @@ class IntakeTests(unittest.TestCase):
         self.assertEqual(fetched.json["metadata_source"], "declared")
 
     def test_inspection_failures_create_no_records_and_remove_temporary_files(self):
-        for problem, expected in (
-            (subprocess.CalledProcessError(1, "ffprobe"), 422),
-            (FileNotFoundError("ffprobe"), 503),
-            (subprocess.TimeoutExpired("ffprobe", 5), 504),
+        for problem, expected, message in (
+            (
+                UnsupportedVideo(),
+                422,
+                "Upload a readable MP4 or MOV with one video stream.",
+            ),
+            (
+                InspectionToolUnavailable(),
+                503,
+                "The video inspection tool is unavailable.",
+            ),
+            (InspectionTimedOut(), 504, "Video inspection timed out."),
         ):
             with self.subTest(status=expected):
                 observed_paths = []
@@ -104,7 +116,7 @@ class IntakeTests(unittest.TestCase):
                     "/assets/inspect", data={"file": (BytesIO(b"example"), "clip.mp4")}
                 )
                 self.assertEqual(response.status_code, expected)
-                self.assertIn("error", response.json)
+                self.assertEqual(response.json, {"error": message})
                 self.assertFalse(observed_paths[0].exists())
                 self.assertEqual(failing.get("/assets/1").status_code, 404)
 
