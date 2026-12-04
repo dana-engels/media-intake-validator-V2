@@ -98,19 +98,23 @@ synthetic files.
 
 ## Verify
 
-Ruff and the media tools are verification prerequisites; only the Python
-requirements are needed for the declared-metadata API and its unit tests.
+Install the development requirements in your project virtual environment.
+They include the same pinned Ruff version that CI uses.
 
 ```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m ruff check .
+.venv/bin/python -m ruff format --check .
 .venv/bin/python -m unittest -v
-.venv/bin/python -m unittest -v probe_checks
-.venv/bin/python -m pip install ruff
-.venv/bin/ruff check .
 ```
+
+To apply the formatter locally, run `.venv/bin/python -m ruff format .`.
 
 The API unit tests can run without FFmpeg. The real-file tests generate
 synthetic clips and exercise `ffprobe` through the upload endpoint. They need
-both `libx264` and `prores_ks` encoders.
+both `libx264` and `prores_ks` encoders. Run them with
+`.venv/bin/python -m unittest -v probe_checks`.
 
 ### FFmpeg setup
 
@@ -143,8 +147,9 @@ external programs, so installing the Python requirements alone does not supply t
 
 The [CI workflow](.github/workflows/ci.yml) runs on pushes and pull requests
 to `main` and can also be run manually. It uses Ubuntu 24.04, runs API tests
-on Python 3.10 and 3.14, and runs Ruff and all four real-file checks on Python
-3.14. The media job installs FFmpeg and checks both encoders before testing.
+on Python 3.10 and 3.14, and runs Ruff lint, Ruff formatting, and all four
+real-file checks on Python 3.14. The media job installs FFmpeg and checks both
+encoders before testing.
 The tests use temporary SQLite databases and verify that saved decisions can
 be retrieved after creating a new application instance with the same database.
 
