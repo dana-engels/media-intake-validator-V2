@@ -8,20 +8,11 @@ from tempfile import TemporaryDirectory
 
 from flask import Flask, jsonify, request, url_for
 
+from delivery_policy import evaluate_delivery_policy
 from inspection import UnsupportedVideo, inspect_video
 
-RULESET = "web-delivery-v1"
 MAX_REQUEST_BYTES = 25 * 1024 * 1024
 MAX_ASSET_ID = 2**63 - 1
-
-
-def review_reasons(container, video_codec):
-    reasons = []
-    if container != "mp4":
-        reasons.append("Delivery requires an MP4 container.")
-    if video_codec != "h264":
-        reasons.append("Delivery requires H.264 video.")
-    return reasons
 
 
 def create_app(database="intake.sqlite3", probe=inspect_video):
@@ -49,8 +40,9 @@ def create_app(database="intake.sqlite3", probe=inspect_video):
             )
 
     def save_asset(metadata, metadata_source):
-        reasons = review_reasons(metadata["container"], metadata["video_codec"])
-        status = "needs_review" if reasons else "ready"
+        outcome = evaluate_delivery_policy(
+            metadata["container"], metadata["video_codec"]
+        )
         with closing(sqlite3.connect(database)) as connection, connection:
             cursor = connection.execute(
                 """INSERT INTO assets (filename, container, video_codec, ruleset, status, reasons, metadata_source)
@@ -59,9 +51,9 @@ def create_app(database="intake.sqlite3", probe=inspect_video):
                     metadata["filename"],
                     metadata["container"],
                     metadata["video_codec"],
-                    RULESET,
-                    status,
-                    json.dumps(reasons),
+                    outcome.ruleset,
+                    outcome.status,
+                    json.dumps(outcome.reasons),
                     metadata_source,
                 ),
             )
@@ -70,9 +62,9 @@ def create_app(database="intake.sqlite3", probe=inspect_video):
         response = jsonify(
             **metadata,
             id=asset_id,
-            ruleset=RULESET,
-            status=status,
-            reasons=reasons,
+            ruleset=outcome.ruleset,
+            status=outcome.status,
+            reasons=outcome.reasons,
             metadata_source=metadata_source,
         )
         response.status_code = 201
