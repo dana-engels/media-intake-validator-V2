@@ -1,4 +1,5 @@
 """Run the upload API with real FFmpeg tools and generated media."""
+
 import shutil
 import subprocess
 import tempfile
@@ -14,7 +15,9 @@ class RealProbeTests(unittest.TestCase):
     def setUpClass(cls):
         for command in ("ffmpeg", "ffprobe"):
             if not shutil.which(command):
-                raise RuntimeError(f"Install {command} and add it to PATH before running probe_checks.")
+                raise RuntimeError(
+                    f"Install {command} and add it to PATH before running probe_checks."
+                )
         directory = tempfile.TemporaryDirectory()
         cls.addClassCleanup(directory.cleanup)
         cls.fixtures = Path(directory.name)
@@ -23,12 +26,27 @@ class RealProbeTests(unittest.TestCase):
             ("review.mov", "red", "prores_ks"),
         ):
             subprocess.run(
-                ["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
-                 "-i", f"color=c={color}:s=160x96:r=24", "-frames:v", "12",
-                 "-c:v", codec, "-pix_fmt", "yuv420p" if codec == "libx264" else "yuv422p10le",
-                 "-movflags", "+faststart",
-                 str(cls.fixtures / name)],
-                check=True, timeout=20,
+                [
+                    "ffmpeg",
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    f"color=c={color}:s=160x96:r=24",
+                    "-frames:v",
+                    "12",
+                    "-c:v",
+                    codec,
+                    "-pix_fmt",
+                    "yuv420p" if codec == "libx264" else "yuv422p10le",
+                    "-movflags",
+                    "+faststart",
+                    str(cls.fixtures / name),
+                ],
+                check=True,
+                timeout=20,
             )
 
     def setUp(self):
@@ -39,7 +57,9 @@ class RealProbeTests(unittest.TestCase):
 
     def upload(self, filename, reported_name):
         with (self.fixtures / filename).open("rb") as video:
-            return self.client.post("/assets/inspect", data={"file": (video, reported_name)})
+            return self.client.post(
+                "/assets/inspect", data={"file": (video, reported_name)}
+            )
 
     def test_real_files_are_classified_and_decisions_survive_restart(self):
         ready = self.upload("ready.mp4", "ready.mp4")
@@ -56,7 +76,9 @@ class RealProbeTests(unittest.TestCase):
 
         restarted = create_app(self.database).test_client()
         for record in (ready, review):
-            self.assertEqual(restarted.get(record.headers["Location"]).json, record.json)
+            self.assertEqual(
+                restarted.get(record.headers["Location"]).json, record.json
+            )
 
     def test_plain_text_with_video_extension_is_rejected(self):
         (self.fixtures / "bad.mp4").write_text("This is plain text.", encoding="utf-8")
@@ -66,8 +88,10 @@ class RealProbeTests(unittest.TestCase):
 
     def test_video_header_without_packet_data_is_rejected(self):
         data = (self.fixtures / "ready.mp4").read_bytes()
-        empty_media = data[:data.index(b"mdat") - 4]
-        response = self.client.post("/assets/inspect", data={"file": (BytesIO(empty_media), "truncated.mp4")})
+        empty_media = data[: data.index(b"mdat") - 4]
+        response = self.client.post(
+            "/assets/inspect", data={"file": (BytesIO(empty_media), "truncated.mp4")}
+        )
         self.assertEqual(response.status_code, 422)
         self.assertEqual(self.client.get("/assets/1").status_code, 404)
 
@@ -75,7 +99,9 @@ class RealProbeTests(unittest.TestCase):
         data = bytearray((self.fixtures / "ready.mp4").read_bytes())
         self.assertEqual(data[4:8], b"ftyp")
         data[8:12] = b"zzzz"
-        response = self.client.post("/assets/inspect", data={"file": (BytesIO(data), "unsupported.mp4")})
+        response = self.client.post(
+            "/assets/inspect", data={"file": (BytesIO(data), "unsupported.mp4")}
+        )
         self.assertEqual(response.status_code, 422)
         self.assertEqual(self.client.get("/assets/1").status_code, 404)
 

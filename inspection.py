@@ -1,8 +1,10 @@
 """Read container and codec metadata from a locally staged video."""
+
 import json
 import subprocess
 
 MP4_BRANDS = {"isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1"}
+
 
 class UnsupportedVideo(ValueError):
     """The probe could not identify a supported video format or codec."""
@@ -11,12 +13,28 @@ class UnsupportedVideo(ValueError):
 def inspect_video(path):
     completed = subprocess.run(
         [
-            "ffprobe", "-v", "error", "-protocol_whitelist", "file",
-            "-f", "mov", "-enable_drefs", "0", "-select_streams", "V",
-            "-count_packets", "-show_entries", "format_tags=major_brand:stream=codec_name,nb_read_packets",
-            "-of", "json", str(path),
+            "ffprobe",
+            "-v",
+            "error",
+            "-protocol_whitelist",
+            "file",
+            "-f",
+            "mov",
+            "-enable_drefs",
+            "0",
+            "-select_streams",
+            "V",
+            "-count_packets",
+            "-show_entries",
+            "format_tags=major_brand:stream=codec_name,nb_read_packets",
+            "-of",
+            "json",
+            str(path),
         ],
-        check=True, capture_output=True, text=True, timeout=5,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=5,
     )
     try:
         report = json.loads(completed.stdout)

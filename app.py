@@ -55,13 +55,26 @@ def create_app(database="intake.sqlite3", probe=inspect_video):
             cursor = connection.execute(
                 """INSERT INTO assets (filename, container, video_codec, ruleset, status, reasons, metadata_source)
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (metadata["filename"], metadata["container"], metadata["video_codec"],
-                 RULESET, status, json.dumps(reasons), metadata_source),
+                (
+                    metadata["filename"],
+                    metadata["container"],
+                    metadata["video_codec"],
+                    RULESET,
+                    status,
+                    json.dumps(reasons),
+                    metadata_source,
+                ),
             )
             asset_id = cursor.lastrowid
 
-        response = jsonify(**metadata, id=asset_id, ruleset=RULESET, status=status,
-                           reasons=reasons, metadata_source=metadata_source)
+        response = jsonify(
+            **metadata,
+            id=asset_id,
+            ruleset=RULESET,
+            status=status,
+            reasons=reasons,
+            metadata_source=metadata_source,
+        )
         response.status_code = 201
         response.headers["Location"] = url_for("get_asset", asset_id=asset_id)
         return response
@@ -77,7 +90,9 @@ def create_app(database="intake.sqlite3", probe=inspect_video):
         for field in fields:
             value = payload.get(field)
             if not isinstance(value, str) or not value.strip() or len(value) > 255:
-                return jsonify(error=f"{field} must be a nonempty string of up to 255 characters."), 400
+                return jsonify(
+                    error=f"{field} must be a nonempty string of up to 255 characters."
+                ), 400
             try:
                 value.encode("utf-8")
             except UnicodeEncodeError:
@@ -103,7 +118,9 @@ def create_app(database="intake.sqlite3", probe=inspect_video):
         if len(files) != 1 or files[0][0] != "file":
             return jsonify(error="Upload exactly one video in the file field."), 400
         upload = files[0][1]
-        filename = PurePosixPath((upload.filename or "").replace("\\", "/")).name.strip()
+        filename = PurePosixPath(
+            (upload.filename or "").replace("\\", "/")
+        ).name.strip()
         if not filename or len(filename) > 255:
             return jsonify(error="Provide a filename of up to 255 characters."), 400
 
@@ -117,7 +134,9 @@ def create_app(database="intake.sqlite3", probe=inspect_video):
             except OSError:
                 return jsonify(error="The video inspection tool is unavailable."), 503
             except (subprocess.CalledProcessError, UnsupportedVideo):
-                return jsonify(error="Upload a readable MP4 or MOV with one video stream."), 422
+                return jsonify(
+                    error="Upload a readable MP4 or MOV with one video stream."
+                ), 422
         return save_asset(
             {"filename": filename, "container": container, "video_codec": codec},
             "inspected",
