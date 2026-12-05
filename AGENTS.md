@@ -11,3 +11,5 @@ Use the five default triage labels. See `docs/agents/triage-labels.md`.
 ### Domain docs
 
 Media intake has a single context. See `docs/agents/domain.md`.
+
+When scoping a feature or refactor, read the [prototype roadmap](README.md#prototype-roadmap) in README.md.
