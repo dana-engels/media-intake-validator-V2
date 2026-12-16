@@ -86,6 +86,45 @@ class RealProbeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422)
         self.assertEqual(self.client.get("/assets/1").status_code, 404)
 
+    def test_sample_mode_saves_real_decisions_at_stable_locations(self):
+        demo = create_app(self.database, sample_demo=True).test_client()
+        self.assertEqual(demo.get("/app-config").json["mode"], "samples")
+        for key, asset_id, status, reasons in (
+            ("test-pattern", 2, "needs_review", 2),
+            ("color-bars", 1, "ready", 0),
+        ):
+            with self.subTest(sample=key):
+                route = f"/demo/samples/{key}"
+                result = demo.post(route)
+                self.assertEqual(result.status_code, 201)
+                self.assertEqual(result.json["status"], status)
+                self.assertEqual(result.json["metadata_source"], "inspected")
+                self.assertEqual(len(result.json["reasons"]), reasons)
+                self.assertEqual(result.headers["Location"], f"/assets/{asset_id}")
+
+                restarted = create_app(self.database, sample_demo=True).test_client()
+                self.assertEqual(
+                    restarted.get(result.headers["Location"]).json, result.json
+                )
+                repeated = restarted.post(route)
+                self.assertEqual(repeated.status_code, 200)
+                self.assertEqual(repeated.json, result.json)
+        self.assertEqual(demo.get("/assets/3").status_code, 404)
+
+    def test_sample_mode_rejects_client_supplied_files_and_metadata(self):
+        demo = create_app(self.database, sample_demo=True).test_client()
+        upload = demo.post(
+            "/assets/inspect", data={"file": (BytesIO(b"file"), "client.mp4")}
+        )
+        self.assertEqual(upload.status_code, 403)
+        self.assertEqual(demo.post("/assets", json={}).status_code, 403)
+        self.assertEqual(demo.post("/demo/samples/unknown").status_code, 404)
+        self.assertEqual(
+            demo.post("/demo/samples/color-bars", data=b"file").status_code, 400
+        )
+        self.assertEqual(demo.get("/assets/1").status_code, 404)
+        self.assertEqual(self.client.post("/demo/samples/color-bars").status_code, 404)
+
     def test_video_header_without_packet_data_is_rejected(self):
         data = (self.fixtures / "ready.mp4").read_bytes()
         empty_media = data[: data.index(b"mdat") - 4]

@@ -1,12 +1,12 @@
 # Media Intake Validator
 
-A local backend prototype that inspects video files and checks them against
-an example delivery policy. It saves each decision and the reasons for it in
-SQLite so a media operator can look them up later.
+A React and TypeScript screen for inspecting a video, seeing whether it meets
+an example delivery policy, and reopening the saved decision. Flask runs
+ffprobe and records the observed metadata, policy version, and reasons in SQLite.
 
 ## Quickstart
 
-Use Python 3.10 or later and an FFmpeg build with `ffmpeg`, `ffprobe`, and
+Use Python 3.10 or later, Node.js 24, and an FFmpeg build with `ffmpeg`, `ffprobe`, and
 the `prores_ks` encoder. The commands below use a macOS/Linux shell and run
 from the repository root. SQLite is included with standard Python installations;
 no separate database server is needed. See [FFmpeg setup](#ffmpeg-setup) first
@@ -15,8 +15,16 @@ if the tools are not on your PATH.
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m flask --app app:create_app run --port 5056
+npm --prefix frontend ci
+npm --prefix frontend run build
+.venv/bin/python -m flask --app app:create_app run --host 127.0.0.1 --port 5056
 ```
+
+Open [the local validator](http://127.0.0.1:5056). Choose a clip, select
+**Inspect clip**, and use **Open saved result** or enter its result ID to
+retrieve the original decision. The local database is `intake.sqlite3`.
+
+### API example
 
 In a second terminal, generate a MOV and upload it under an MP4 filename.
 
@@ -38,8 +46,8 @@ curl -i http://127.0.0.1:5056/assets/1
 ```
 
 The GET returns HTTP 200 and the original decision, including after a restart.
-Follow [file inspection](inspection.py#L21), [decision storage](app.py#L46),
-and the [integration test for the renamed MOV and saved decision](probe_checks.py#L64).
+Follow [file inspection](inspection.py), [decision storage](app.py),
+and the [real-file integration checks](probe_checks.py).
 
 ### More examples
 
@@ -77,10 +85,44 @@ returns HTTP 422 and creates no asset record.
 The [architecture decision record](docs/adr/0001-inspect-file-metadata.md)
 explains the choice to inspect bytes and retain the declared-metadata path.
 
+## Sample-only demo
+
+The demo offers two bundled synthetic clips. `color-bars.mp4` is an MP4
+with H.264 and passes the policy. `test-pattern.mov` is a QuickTime MOV with
+ProRes and returns both review reasons. The first request for each sample runs
+the same ffprobe and policy code as local uploads, saves the result to SQLite,
+and returns a link. Subsequent requests reuse that sample's saved decision.
+The demo uses its own database and disables both upload and declared-metadata
+submission, including from loopback.
+
+Build and run the Docker image to preview the hosted configuration:
+
+```sh
+docker build -t media-intake-demo .
+docker run --rm -p 127.0.0.1:8080:8080 media-intake-demo
+```
+
+Open [the sample demo preview](http://127.0.0.1:8080). To host it on
+[Render](https://render.com/docs/docker), create a Docker web service from
+this repository using the root Dockerfile and set the health check path to
+`/`. Gunicorn binds to the platform's `PORT`. The demo's SQLite file lives
+on the container filesystem. If the host replaces that filesystem, run the
+sample again to recreate its saved decision.
+
+The sample clips are generated with FFmpeg:
+
+```sh
+ffmpeg -v error -f lavfi -i 'smptebars=s=160x96:r=24' -frames:v 12 \
+  -c:v libx264 -pix_fmt yuv420p -movflags +faststart samples/color-bars.mp4
+ffmpeg -v error -f lavfi -i 'testsrc=s=160x96:r=24' -frames:v 12 \
+  -c:v prores_ks -pix_fmt yuv422p10le -movflags +faststart samples/test-pattern.mov
+```
+
 ## Prototype roadmap
 
 - [x] Apply the example policy and persist decisions in SQLite.
 - [x] Inspect real files, handle invalid uploads, and document a synthetic demo.
+- [x] Inspect and reopen decisions in one screen. Package a sample-only demo.
 - [ ] Extend the policy to cover additional delivery requirements and sample formats.
 - [ ] Evaluate job queues, duplicate submissions, and deployment isolation if
   the prototype grows beyond a local demonstration.
@@ -92,9 +134,8 @@ including multipart overhead, is limited to 25 MiB; larger requests receive
 HTTP 413. The ffprobe subprocess has a five-second timeout. The declared-metadata
 endpoint does not apply these upload-specific access and request-size restrictions.
 
-`ready` means the record's declared or inspected metadata satisfies this example
-policy. It is not a full decode or integrity check. Run the demo locally with
-synthetic files.
+`ready` covers the requirements of the example delivery policy. The validator
+checks metadata and readable packets without decoding the full video.
 
 ## Verify
 
@@ -147,7 +188,7 @@ external programs, so installing the Python requirements alone does not supply t
 
 The [CI workflow](.github/workflows/ci.yml) runs on pushes and pull requests
 to `main` and can also be run manually. It uses Ubuntu 24.04, runs API tests
-on Python 3.10 and 3.14, and runs Ruff lint, Ruff formatting, and all four
+on Python 3.10 and 3.14, and runs Ruff lint, Ruff formatting, and the six
 real-file checks on Python 3.14. The media job installs FFmpeg and checks both
 encoders before testing.
 The tests use temporary SQLite databases and verify that saved decisions can
@@ -155,5 +196,5 @@ be retrieved after creating a new application instance with the same database.
 
 Open [Actions → CI](https://github.com/dana-engels/media-intake-validator-V2/actions/workflows/ci.yml),
 select a run, and open a job to see its commands and results for that commit.
-Each run installs dependencies; a failed command fails its job. CI checks the
-local demonstration, not production deployment or every supported environment.
+Each run installs dependencies. The container job builds the production browser
+bundle and exercises the demo through Gunicorn on Linux.

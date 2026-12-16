@@ -1,3 +1,6 @@
 .venv/
 __pycache__/
 *.sqlite3*
+.local-tools/
+frontend/node_modules/
+frontend/dist/

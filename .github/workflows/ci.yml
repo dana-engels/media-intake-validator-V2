@@ -59,3 +59,42 @@ jobs:
           grep -w prores_ks "$RUNNER_TEMP/ffmpeg-encoders.txt"
       - name: Run real-file checks
         run: python -m unittest -v probe_checks
+
+  sample-demo:
+    name: Production sample demo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the sample-only container
+        run: docker build -t media-intake-demo .
+      - name: Check sample results, saved records, and disabled uploads
+        run: |
+          container_id=$(docker run -d --rm -p 127.0.0.1:8080:8080 media-intake-demo)
+          trap 'docker logs "$container_id"; docker stop "$container_id"' EXIT
+          curl --retry 10 --retry-connrefused --fail --silent --show-error http://127.0.0.1:8080/ -o /tmp/intake.html
+          grep -q '/ui/assets/' /tmp/intake.html
+          python3 - <<'PY'
+          import json
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
+
+          def request(path, method="GET"):
+              return urlopen(Request(f"http://127.0.0.1:8080{path}", method=method), timeout=10)
+
+          for sample, status in (("color-bars", "ready"), ("test-pattern", "needs_review")):
+              with request(f"/demo/samples/{sample}", "POST") as response:
+                  assert response.status == 201
+                  location = response.headers["Location"]
+                  decision = json.load(response)
+                  assert decision["status"] == status
+              with request(location) as response:
+                  assert json.load(response) == decision
+
+          try:
+              request("/assets/inspect", "POST")
+          except HTTPError as error:
+              assert error.code == 403
+          else:
+              raise AssertionError("Demo accepted the upload endpoint")
+          PY
