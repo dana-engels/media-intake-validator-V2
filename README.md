@@ -87,6 +87,8 @@ explains the choice to inspect bytes and retain the declared-metadata path.
 
 ## Sample-only demo
 
+[Open the live sample demo](https://media-intake-validator-dana.onrender.com/).
+
 The demo offers two bundled synthetic clips. `color-bars.mp4` is an MP4
 with H.264 and passes the policy. `test-pattern.mov` is a QuickTime MOV with
 ProRes and returns both review reasons. The first request for each sample runs
