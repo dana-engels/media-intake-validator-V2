@@ -49,8 +49,8 @@ function DecisionCard({ decision, id, reopened }: Result) {
         <ul className="reasons">
           {decision.reasons.map((reason) => <li key={reason}>{reason}</li>)}
         </ul>
-      ) : (
-        <p className="decision-reason">The container and video codec meet the delivery policy.</p>
+      ) : ready && (
+        <p className="decision-reason">Recorded as Ready under {decision.ruleset}.</p>
       )}
       <dl className="metadata">
         <div><dt>Container</dt><dd>{decision.container.toUpperCase()}</dd></div>
@@ -230,7 +230,9 @@ function App() {
             </div>
           </section>
         </div>
-        <p className="policy-note"><strong>Web delivery policy</strong> · MP4 container, H.264 video</p>
+        <p className="policy-note">
+          <strong>Current web delivery policy</strong> · MP4 container, H.264 video
+        </p>
       </main>
     </>
   );
